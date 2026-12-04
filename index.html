@@ -13,15 +13,15 @@
     
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 </head>
-<body class="bg-gray-100 font-sans min-h-screen">
+<body class="bg-gray-100 font-sans min-h-screen flex flex-col">
 
-    <div class="container mx-auto p-6 max-w-5xl">
-        <header class="bg-white rounded-xl shadow-md p-6 mb-6 border-l-4 border-red-600 flex items-center justify-between gap-4">
+    <div class="container mx-auto p-6 max-w-5xl flex-grow">
+        <header class="bg-white rounded-xl shadow-md p-6 mb-6 border-l-4 border-red-600 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-bold text-gray-800">Generador de Certificados Masivos</h1>
-                <p class="text-gray-600 text-sm mt-1">Los archivos de procesan en tu navegador local.</p>
+                <p class="text-gray-600 text-sm mt-1">Cloudflare · Procesamiento local en tu navegador</p>
             </div>
-            <button type="button" id="btnLimpiar" class="shrink-0 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-semibold py-2 px-4 rounded-md border border-gray-300 transition duration-200 cursor-pointer">
+            <button type="button" id="btnLimpiar" class="shrink-0 bg-gray-100 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed text-gray-700 text-sm font-semibold py-2 px-4 rounded-md border border-gray-300 transition duration-200 cursor-pointer">
                 ↺ Limpiar / Nuevo lote
             </button>
         </header>
@@ -43,7 +43,7 @@
                         <input type="file" id="inputWord" accept=".docx" class="w-full mt-1 text-sm p-2 border rounded-md bg-gray-50 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-gray-200 file:text-gray-700 hover:file:bg-gray-300">
                     </div>
                     
-                    <button type="button" id="btnAnalizar" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-md transition duration-200 cursor-pointer">
+                    <button type="button" id="btnAnalizar" class="w-full bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-2 px-4 rounded-md transition duration-200 cursor-pointer">
                         Analizar Estructura
                     </button>
                 </div>
@@ -67,13 +67,14 @@
                     <p id="infoFilas" class="text-sm text-gray-600 mb-4"></p>
 
                     <div class="space-y-3">
-
-                        <!-- BOTONES -->
                         <div class="flex flex-col sm:flex-row gap-3">
-
-                            <button id="btnGenerar" 
-                                class="w-full sm:w-auto bg-gray-800 hover:bg-gray-900 text-white font-bold py-2.5 px-6 rounded-md transition duration-200 flex items-center justify-center gap-2 cursor-pointer shadow">
-                                Generar Certificados (.ZIP)
+                            <button type="button" id="btnGenerar" 
+                                class="w-full sm:w-auto bg-gray-800 hover:bg-gray-900 disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-bold py-2.5 px-6 rounded-md transition duration-200 flex items-center justify-center gap-2 cursor-pointer shadow">
+                                <svg id="spinnerGenerar" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <span id="textoBtnGenerar">Generar Certificados (.ZIP)</span>
                             </button>
 
                             <a href="https://mapfrecorp.sharepoint.com/:u:/r/sites/GO365EECOMPUSGLTSPE-EMISNYRENOVAC/Documentos%20compartidos/Equipo_Masivos/Renovaciones%20del%20%C3%81rea/SEGUIMIENTO/automation/convertir-pdf.zip?csf=1&web=1&e=6ac0fN" 
@@ -82,10 +83,8 @@
                                 class="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-6 rounded-md transition duration-200 flex items-center justify-center gap-2 cursor-pointer shadow text-center">
                                 📥 Descargar Convertidor (VBS)
                             </a>
-
                         </div>
 
-                        <!-- PROGRESO -->
                         <div class="w-full bg-gray-200 h-2.5 rounded-full overflow-hidden">
                             <div id="barraProgreso" class="bg-red-600 h-full w-0 transition-all duration-150"></div>
                         </div>
@@ -96,11 +95,14 @@
                 </div>
             </div>
         </main>
-        <footer class="mt-8 pt-4 border -t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-500">
-            Desarrollado por <span class="font-semibold text-gray-700">Engel Garcia </span> ggengel@mapfre.com.pe
-
-        </footer>
     </div>
+
+    <footer class="mt-8 border-t border-gray-200 bg-white py-4 text-xs text-gray-500">
+        <div class="container mx-auto px-6 max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>Procesamiento local en navegador · Sin subida de archivos a servidores</span>
+            <span>Soporte: <strong class="text-gray-700">Engel García G.</strong></span>
+        </div>
+    </footer>
 
 </body>
 </html>
