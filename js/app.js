@@ -237,16 +237,25 @@
 
           const blob = doc.getZip().generate({ type: 'blob' });
 
-          // Nombre estándar (nro_asegurado_poliza) o respaldo dinámico con los primeros 3 campos de la fila
+          // 1. Mantener lógica base si existen nro, asegurado o poliza
           let nombreCrudo = `${filaProcesada.nro || ''}_${filaProcesada.asegurado || ''}_${filaProcesada.poliza || ''}`;
           let nombreBase = sanitizeFilename(nombreCrudo);
 
+          // 2. Respaldo si ninguno de los tres existe: incluir poliza si está presente y completar hasta 3 campos con valor
           if (!nombreBase) {
-            const valoresFila = Object.entries(filaProcesada)
-              .filter(([k, v]) => k !== 'fecha' && v !== '')
-              .slice(0, 3)
-              .map(([, v]) => v);
-            nombreBase = sanitizeFilename(valoresFila.join('_'));
+            const partes = [];
+
+            if (filaProcesada.poliza) {
+              partes.push(filaProcesada.poliza);
+            }
+
+            for (const [clave, valor] of Object.entries(filaProcesada)) {
+              if (clave === 'fecha' || clave === 'poliza' || !valor) continue;
+              partes.push(valor);
+              if (partes.length === 3) break;
+            }
+
+            nombreBase = sanitizeFilename(partes.join('_'));
           }
 
           zipSalida.file(`${nombreBase || `Cert_${i + 1}`}.docx`, blob);
