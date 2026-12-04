@@ -1,4 +1,4 @@
-(function(){
+(function () {
   const inputExcel = document.getElementById('inputExcel');
   const inputWord = document.getElementById('inputWord');
   const btnAnalizar = document.getElementById('btnAnalizar');
@@ -13,15 +13,18 @@
   const estadoTexto = document.getElementById('estadoTexto');
   const logEl = document.getElementById('log');
 
+  const spinnerGenerar = document.getElementById('spinnerGenerar');
+  const textoBtnGenerar = document.getElementById('textoBtnGenerar');
+
   let plantillaBuffer = null;
   let filasExcel = [];
 
-  // ✅ CAMPOS QUE NO VIENEN DEL EXCEL
+  // ✅ CAMPOS GENERADOS AUTOMÁTICAMENTE (NO SE EXIGEN EN EL EXCEL)
   const camposIgnorados = ['fecha'];
 
-  // ✅ NORMALIZACIÓN
+  // ✅ NORMALIZACIÓN DE ENCABEZADOS Y ETIQUETAS
   function normalizar(texto) {
-    return texto
+    return (texto ?? '')
       .toString()
       .trim()
       .toLowerCase()
@@ -30,14 +33,27 @@
       .replace(/\s+/g, '');
   }
 
-  function sanitizeFilename(nombre){
-    return nombre.replace(/[\\/:*?"<>|]/g,'_').trim();
+  function sanitizeFilename(nombre) {
+    return nombre
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .trim();
   }
 
-  // ✅ LECTURA INTELIGENTE DEL EXCEL
-  async function leerExcel(file){
+  function obtenerFechaHoy() {
+    const hoy = new Date();
+    return (
+      String(hoy.getDate()).padStart(2, '0') + '/' +
+      String(hoy.getMonth() + 1).padStart(2, '0') + '/' +
+      hoy.getFullYear()
+    );
+  }
+
+  // ✅ LECTURA UNIVERSAL DEL EXCEL (USA LAS VARIABLES DEL WORD O DETECTA LA PRIMERA TABLA REAL)
+  async function leerExcel(file, variablesWord = []) {
     const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, {type:'array'});
+    const wb = XLSX.read(buf, { type: 'array' });
     const hoja = wb.Sheets[wb.SheetNames[0]];
 
     const raw = XLSX.utils.sheet_to_json(hoja, {
@@ -45,15 +61,22 @@
       defval: ''
     });
 
+    const varsBuscadas = variablesWord.filter(v => !camposIgnorados.includes(v));
+
+    // 1. Buscar la fila que coincida con alguna variable {{...}} del Word
     let filaHeader = raw.findIndex(row =>
-      row.some(cell => {
-        const c = normalizar(cell);
-        return c === 'poliza' || c === 'asegurado' || c === 'nroruc';
-      })
+      row.some(cell => varsBuscadas.includes(normalizar(cell)))
     );
 
+    // 2. Respaldo: si no coincidió ninguna, tomar la primera fila con al menos 2 encabezados no vacíos
     if (filaHeader === -1) {
-      throw new Error("No se encontró fila de encabezados válida");
+      filaHeader = raw.findIndex(row =>
+        row.filter(cell => String(cell ?? '').trim() !== '').length >= 2
+      );
+    }
+
+    if (filaHeader === -1) {
+      throw new Error("No se encontró una tabla con encabezados válidos en el Excel");
     }
 
     const data = XLSX.utils.sheet_to_json(hoja, {
@@ -62,10 +85,13 @@
       raw: false
     });
 
-    return data;
+    // Ignorar filas totalmente vacías
+    return data.filter(fila =>
+      Object.values(fila).some(val => String(val ?? '').trim() !== '')
+    );
   }
 
-  function resetTodo(){
+  function resetTodo() {
     inputExcel.value = '';
     inputWord.value = '';
     filasExcel = [];
@@ -81,23 +107,27 @@
     seccionDiagnostico.hidden = true;
     seccionGenerar.hidden = true;
     btnGenerar.disabled = false;
+
+    if (spinnerGenerar) spinnerGenerar.classList.add('hidden');
+    if (textoBtnGenerar) textoBtnGenerar.textContent = 'Generar Certificados (.ZIP)';
   }
 
   btnLimpiar.addEventListener('click', resetTodo);
 
-  // ✅ EXTRAER VARIABLES DEL WORD
+  // ✅ EXTRAER VARIABLES DEL WORD (CON SOPORTE PARA DIVISIONES DE NODOS XML)
   function extraerVariablesWord(buffer) {
     const zip = new PizZip(buffer);
-    let xml = zip.files["word/document.xml"].asText();
+    const xmlDoc = zip.files["word/document.xml"]?.asText() || '';
 
-    // 🔥 limpiar XML
-    xml = xml.replace(/<[^>]+>/g, '');
+    const textoPlano = xmlDoc
+      .replace(/<\/w:p>/g, '\n')
+      .replace(/<[^>]+>/g, ' ');
 
-    const regex = /{{(.*?)}}/g;
+    const regex = /\{\{(.*?)\}\}/g;
     const variables = new Set();
 
     let match;
-    while ((match = regex.exec(xml)) !== null) {
+    while ((match = regex.exec(textoPlano)) !== null) {
       const limpio = normalizar(match[1]);
       if (limpio) variables.add(limpio);
     }
@@ -105,7 +135,7 @@
     return [...variables];
   }
 
-  // ✅ ANALIZAR
+  // ✅ ANALIZAR ESTRUCTURA WORD VS EXCEL
   btnAnalizar.addEventListener('click', async () => {
     if (!inputExcel.files[0] || !inputWord.files[0]) {
       alert('Selecciona Excel y Word');
@@ -113,23 +143,20 @@
     }
 
     try {
-      filasExcel = await leerExcel(inputExcel.files[0]);
       plantillaBuffer = await inputWord.files[0].arrayBuffer();
+      const variablesWord = extraerVariablesWord(plantillaBuffer);
+      filasExcel = await leerExcel(inputExcel.files[0], variablesWord);
 
-      if (filasExcel.length === 0) throw new Error("Excel vacío");
+      if (filasExcel.length === 0) throw new Error("Excel sin registros válidos");
 
       const columnasOriginales = Object.keys(filasExcel[0]);
       const columnasExcel = columnasOriginales.map(c => normalizar(c));
-      const variablesWord = extraerVariablesWord(plantillaBuffer);
 
       let html = `<strong>Validación Word vs Excel:</strong><br><br>`;
-
       let errores = 0;
       let correctos = 0;
 
       variablesWord.forEach(v => {
-
-        // ✅ IGNORAR CAMPOS AUTOMÁTICOS
         if (camposIgnorados.includes(v)) {
           html += `🟡 ${v} (GENERADO AUTOMÁTICO)<br>`;
           return;
@@ -147,7 +174,6 @@
       });
 
       html += `<br><strong>Columnas Excel sin uso:</strong><br>`;
-
       const variablesFiltradas = variablesWord.filter(v => !camposIgnorados.includes(v));
 
       columnasOriginales.forEach((col, i) => {
@@ -162,7 +188,7 @@
         ? `✅ Todo correcto (${correctos} OK)`
         : `⚠ ${errores} campos faltantes`;
 
-      infoFilas.textContent = `Registros: ${filasExcel.length}`;
+      infoFilas.textContent = `Registros válidos: ${filasExcel.length}`;
 
       btnGenerar.disabled = errores > 0;
 
@@ -174,85 +200,98 @@
     }
   });
 
-  // ✅ GENERAR DOCUMENTOS
+  // ✅ GENERAR DOCUMENTOS Y EMPAQUETAR ZIP
   btnGenerar.addEventListener('click', async () => {
-
     const zipSalida = new JSZip();
     let generados = 0;
     const errores = [];
+    const fechaFormateada = obtenerFechaHoy();
 
+    // Bloquear controles y encender círculo de carga
     btnGenerar.disabled = true;
+    btnAnalizar.disabled = true;
+    btnLimpiar.disabled = true;
+    if (spinnerGenerar) spinnerGenerar.classList.remove('hidden');
+    if (textoBtnGenerar) textoBtnGenerar.textContent = 'Procesando...';
+
     logEl.innerHTML = '';
     barraProgreso.style.width = '0%';
 
-    for (let i = 0; i < filasExcel.length; i++) {
+    try {
+      for (let i = 0; i < filasExcel.length; i++) {
+        const filaOriginal = filasExcel[i];
+        const filaProcesada = { fecha: fechaFormateada };
 
-      const filaOriginal = filasExcel[i];
+        for (const key in filaOriginal) {
+          filaProcesada[normalizar(key)] = String(filaOriginal[key] ?? '').trim();
+        }
 
-      // ✅ fecha generada automáticamente
-      const hoy = new Date();
+        try {
+          const zipInterno = new PizZip(plantillaBuffer);
+          const doc = new docxtemplater(zipInterno, {
+            delimiters: { start: '{{', end: '}}' },
+            nullGetter() { return ''; }
+          });
 
-const fechaFormateada =
-  String(hoy.getDate()).padStart(2, '0') + '/' +
-  String(hoy.getMonth() + 1).padStart(2, '0') + '/' +
-  hoy.getFullYear();
+          doc.render(filaProcesada);
 
-const filaProcesada = {
-  fecha: fechaFormateada
-};
+          const blob = doc.getZip().generate({ type: 'blob' });
 
-      for (const key in filaOriginal) {
-        filaProcesada[normalizar(key)] = String(filaOriginal[key]).trim();
+          // Nombre estándar (nro_asegurado_poliza) o respaldo dinámico con los primeros 3 campos de la fila
+          let nombreCrudo = `${filaProcesada.nro || ''}_${filaProcesada.asegurado || ''}_${filaProcesada.poliza || ''}`;
+          let nombreBase = sanitizeFilename(nombreCrudo);
+
+          if (!nombreBase) {
+            const valoresFila = Object.entries(filaProcesada)
+              .filter(([k, v]) => k !== 'fecha' && v !== '')
+              .slice(0, 3)
+              .map(([, v]) => v);
+            nombreBase = sanitizeFilename(valoresFila.join('_'));
+          }
+
+          zipSalida.file(`${nombreBase || `Cert_${i + 1}`}.docx`, blob);
+          generados++;
+
+        } catch (err) {
+          errores.push(`Fila ${i + 2}: ${err.message}`);
+        }
+
+        barraProgreso.style.width = Math.round(((i + 1) / filasExcel.length) * 100) + '%';
+        estadoTexto.textContent = `Procesando ${i + 1}/${filasExcel.length}`;
+        await new Promise(r => setTimeout(r, 1));
       }
 
-      try {
-        const zipInterno = new PizZip(plantillaBuffer);
-        const doc = new docxtemplater(zipInterno, {
-          delimiters: { start: '{{', end: '}}' },
-          nullGetter() { return ''; }
-        });
+      if (generados > 0) {
+        if (textoBtnGenerar) textoBtnGenerar.textContent = 'Empaquetando ZIP...';
+        estadoTexto.textContent = 'Comprimiendo archivos en memoria, espera unos segundos...';
+        await new Promise(r => setTimeout(r, 50));
 
-        doc.render(filaProcesada);
+        const zipBlob = await zipSalida.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(zipBlob);
 
-        const blob = doc.getZip().generate({ type: 'blob' });
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = "DOCUMENTOS.zip";
+        a.click();
 
-        const nombre = sanitizeFilename(
-          `${filaProcesada.nro || ''}_${filaProcesada.asegurado || ''}_${filaProcesada.poliza || ''}`
-        );
-
-        zipSalida.file(`${nombre || 'Cert_'+i}.docx`, blob);
-        generados++;
-
-      } catch (err) {
-        errores.push(`Fila ${i+2}: ${err.message}`);
+        URL.revokeObjectURL(url);
+        estadoTexto.textContent = `✅ ${generados} certificados en Word generados`;
       }
 
-      barraProgreso.style.width = Math.round(((i + 1) / filasExcel.length) * 100) + '%';
-      estadoTexto.textContent = `Procesando ${i+1}/${filasExcel.length}`;
-      await new Promise(r => setTimeout(r, 1));
-    }
-
-    if (generados > 0) {
-      estadoTexto.textContent = 'Empaquetando…';
-
-      const zipBlob = await zipSalida.generateAsync({ type:'blob' });
-      const url = URL.createObjectURL(zipBlob);
-
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = "DOCUMENTOS.zip";
-      a.click();
-
-      URL.revokeObjectURL(url);
-
-      estadoTexto.textContent = `✅ ${generados} certificados en Word generados`;
+    } catch (err) {
+      errores.push(`Error general: ${err.message}`);
+    } finally {
+      // Apagar círculo de carga y reactivar botones
+      if (spinnerGenerar) spinnerGenerar.classList.add('hidden');
+      if (textoBtnGenerar) textoBtnGenerar.textContent = 'Generar Certificados (.ZIP)';
+      btnGenerar.disabled = false;
+      btnAnalizar.disabled = false;
+      btnLimpiar.disabled = false;
     }
 
     if (errores.length) {
       logEl.innerHTML = errores.join('<br>');
     }
-
-    btnGenerar.disabled = false;
   });
 
 })();
